@@ -1,4 +1,4 @@
-#ifndef GRAPH_HPP
+﻿#ifndef GRAPH_HPP
 #define GRAPH_HPP
 
 #include <fstream>
@@ -10,7 +10,7 @@
 
 struct Edge {
     int to;
-    double weight;
+    double weight=1.0;
     int capacity;
 
     Edge(int t = -1, double w = 1.0, int cap = 0)
@@ -65,7 +65,7 @@ public:
         }
     }
 
-    void addEdge(int from, int to, double weight, int capacity = 0) {
+    void addEdge(int from, int to, double weight = 1.0, int capacity = 0) {
         validateVertex(from);
         validateVertex(to);
 
