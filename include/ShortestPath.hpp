@@ -1,27 +1,49 @@
-
 #ifndef SHORTEST_PATH_HPP
 #define SHORTEST_PATH_HPP
 
 #include "Graph.hpp"
 
-#include <vector>
-#include <queue>
-#include <limits>
-#include <stdexcept>
-#include <functional>
-#include <cmath>
 #include <algorithm>
-#include <tuple>
+#include <cmath>
 #include <cstddef>
+#include <functional>
+#include <limits>
+#include <queue>
+#include <stdexcept>
+#include <tuple>
+#include <vector>
 
 // Stores shortest distances and parent information.
 struct PathResult {
     std::vector<double> distances;
     std::vector<int> parents;
     bool negativeCycleDetected = false;
+    std::size_t statesPopped = 0; // priority-queue pops (Dijkstra only)
+
+    // Rebuild source -> target by following parent pointers.
+    // Empty result: unreachable target or a negative cycle was found.
+    std::vector<int> reconstructPath(int target) const {
+        if (target < 0 || target >= static_cast<int>(distances.size())) {
+            throw std::out_of_range("Invalid path vertex");
+        }
+        std::vector<int> path;
+        if (negativeCycleDetected ||
+            distances[target] == std::numeric_limits<double>::infinity()) {
+            return path;
+        }
+        for (int curr = target; curr != -1; curr = parents[curr]) {
+            path.push_back(curr);
+            if (path.size() > parents.size()) {
+                return {}; // corrupted parent data
+            }
+        }
+        std::reverse(path.begin(), path.end());
+        return path;
+    }
 };
 
-// Stores the result and performance information for A*.
+// Stores the result and performance information for a single-pair search
+// (A* or target-directed Dijkstra).
 struct AStarResult {
     bool found = false;
     double distance = std::numeric_limits<double>::infinity();
@@ -38,171 +60,18 @@ inline void validateVertex(const Graph& graph, int vertex) {
     }
 }
 
-// Check whether the graph contains negative edge weights.
-inline void validateNonNegativeWeights(const Graph& graph) {
-    for (int u = 0; u < graph.getVertexCount(); u++) {
-        for (const Edge& edge : graph.getNeighbors(u)) {
-            if (edge.weight < 0) {
-                throw std::invalid_argument(
-                    "This algorithm requires non-negative edge weights"
-                );
-            }
-        }
+// Negative weights are rejected as soon as Dijkstra/A* relaxes one,
+// so a single query never pays for an O(E) scan of the whole graph.
+inline void requireNonNegative(const Edge& edge) {
+    if (edge.weight < 0) {
+        throw std::invalid_argument(
+            "This algorithm requires non-negative edge weights"
+        );
     }
 }
 
 // --------------------------------------------------
-// 1. DIJKSTRA'S ALGORITHM
-// --------------------------------------------------
-
-inline PathResult dijkstra(const Graph& graph, int source) {
-
-    validateVertex(graph, source);
-    validateNonNegativeWeights(graph);
-
-    int n = graph.getVertexCount();
-
-    PathResult result;
-
-    result.distances.resize(
-        n, std::numeric_limits<double>::infinity()
-    );
-
-    result.parents.resize(n, -1);
-
-    // Distance from source to itself is zero.
-    result.distances[source] = 0;
-
-    // Each entry contains {distance, vertex}.
-    using Node = std::pair<double, int>;
-
-    // Min-priority queue.
-    std::priority_queue<
-        Node,
-        std::vector<Node>,
-        std::greater<Node>
-    > pq;
-
-    pq.push({0, source});
-
-    while (!pq.empty()) {
-
-        auto [currentDistance, u] = pq.top();
-        pq.pop();
-
-        // Skip outdated entries.
-        if (currentDistance > result.distances[u]) {
-            continue;
-        }
-
-        // Examine all neighbours of the current vertex.
-        for (const Edge& edge : graph.getNeighbors(u)) {
-
-            int v = edge.to;
-
-            double newDistance =
-                currentDistance + edge.weight;
-
-            // Relaxation.
-            if (newDistance < result.distances[v]) {
-
-                result.distances[v] = newDistance;
-                result.parents[v] = u;
-
-                pq.push({newDistance, v});
-            }
-        }
-    }
-
-    return result;
-}
-
-// --------------------------------------------------
-// 2. BELLMAN-FORD ALGORITHM
-// --------------------------------------------------
-
-inline PathResult bellmanFord(
-    const Graph& graph,
-    int source
-) {
-
-    validateVertex(graph, source);
-
-    int n = graph.getVertexCount();
-
-    PathResult result;
-
-    result.distances.resize(
-        n, std::numeric_limits<double>::infinity()
-    );
-
-    result.parents.resize(n, -1);
-
-    result.distances[source] = 0;
-
-    // Relax all edges up to V-1 times.
-    for (int i = 0; i < n - 1; i++) {
-
-        bool updated = false;
-
-        for (int u = 0; u < n; u++) {
-
-            // Skip unreachable vertices.
-            if (result.distances[u] ==
-                std::numeric_limits<double>::infinity()) {
-                continue;
-            }
-
-            for (const Edge& edge : graph.getNeighbors(u)) {
-
-                int v = edge.to;
-
-                double newDistance =
-                    result.distances[u] + edge.weight;
-
-                // Relaxation.
-                if (newDistance < result.distances[v]) {
-
-                    result.distances[v] = newDistance;
-                    result.parents[v] = u;
-
-                    updated = true;
-                }
-            }
-        }
-
-        // Stop if no distances changed.
-        if (!updated) {
-            break;
-        }
-    }
-
-    // One additional pass to detect negative cycles.
-    for (int u = 0; u < n; u++) {
-
-        if (result.distances[u] ==
-            std::numeric_limits<double>::infinity()) {
-            continue;
-        }
-
-        for (const Edge& edge : graph.getNeighbors(u)) {
-
-            int v = edge.to;
-
-            if (result.distances[u] + edge.weight <
-                result.distances[v]) {
-
-                result.negativeCycleDetected = true;
-                return result;
-            }
-        }
-    }
-
-    return result;
-}
-
-// --------------------------------------------------
-// 3. PATH RECONSTRUCTION
+// PATH RECONSTRUCTION
 // --------------------------------------------------
 
 inline std::vector<int> reconstructPath(
@@ -251,7 +120,182 @@ inline std::vector<int> reconstructPath(
 }
 
 // --------------------------------------------------
-// 4. EUCLIDEAN HEURISTIC FOR A*
+// 1. DIJKSTRA'S ALGORITHM  -  O((V + E) log V)
+// --------------------------------------------------
+
+inline PathResult dijkstra(const Graph& graph, int source) {
+
+    validateVertex(graph, source);
+
+    int n = graph.getVertexCount();
+
+    PathResult result;
+    result.distances.assign(n, std::numeric_limits<double>::infinity());
+    result.parents.assign(n, -1);
+
+    // Distance from source to itself is zero.
+    result.distances[source] = 0;
+
+    // Each entry contains {distance, vertex}.
+    using Node = std::pair<double, int>;
+
+    // Min-priority queue.
+    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> pq;
+
+    pq.push({0, source});
+
+    while (!pq.empty()) {
+
+        auto [currentDistance, u] = pq.top();
+        pq.pop();
+        result.statesPopped++;
+
+        // Skip outdated entries (lazy deletion).
+        if (currentDistance > result.distances[u]) {
+            continue;
+        }
+
+        // Examine all neighbours of the current vertex.
+        for (const Edge& edge : graph.getNeighbors(u)) {
+
+            requireNonNegative(edge);
+
+            int v = edge.to;
+            double newDistance = currentDistance + edge.weight;
+
+            // Relaxation.
+            if (newDistance < result.distances[v]) {
+                result.distances[v] = newDistance;
+                result.parents[v] = u;
+                pq.push({newDistance, v});
+            }
+        }
+    }
+
+    return result;
+}
+
+// Single-pair Dijkstra that stops as soon as the target is settled.
+// This is the fair baseline for the A* comparison (Task 3).
+inline AStarResult dijkstraToTarget(const Graph& graph, int source, int target) {
+
+    validateVertex(graph, source);
+    validateVertex(graph, target);
+
+    int n = graph.getVertexCount();
+    AStarResult result;
+
+    std::vector<double> dist(n, std::numeric_limits<double>::infinity());
+    std::vector<int> parents(n, -1);
+
+    using Node = std::pair<double, int>;
+    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> pq;
+
+    dist[source] = 0;
+    pq.push({0, source});
+
+    while (!pq.empty()) {
+        auto [d, u] = pq.top();
+        pq.pop();
+        result.statesPopped++;
+
+        if (d > dist[u]) {
+            continue;
+        }
+
+        if (u == target) {
+            result.found = true;
+            result.distance = d;
+            result.path = reconstructPath(parents, source, target);
+            return result;
+        }
+
+        for (const Edge& edge : graph.getNeighbors(u)) {
+            requireNonNegative(edge);
+            int v = edge.to;
+            double nd = d + edge.weight;
+            if (nd < dist[v]) {
+                dist[v] = nd;
+                parents[v] = u;
+                pq.push({nd, v});
+            }
+        }
+    }
+
+    return result;
+}
+
+// --------------------------------------------------
+// 2. BELLMAN-FORD ALGORITHM  -  O(V * E)
+// --------------------------------------------------
+
+inline PathResult bellmanFord(
+    const Graph& graph,
+    int source
+) {
+
+    validateVertex(graph, source);
+
+    int n = graph.getVertexCount();
+    const double INF = std::numeric_limits<double>::infinity();
+
+    PathResult result;
+    result.distances.assign(n, INF);
+    result.parents.assign(n, -1);
+    result.distances[source] = 0;
+
+    // Relax all edges up to V-1 times.
+    for (int i = 0; i < n - 1; i++) {
+
+        bool updated = false;
+
+        for (int u = 0; u < n; u++) {
+
+            // Skip unreachable vertices.
+            if (result.distances[u] == INF) {
+                continue;
+            }
+
+            for (const Edge& edge : graph.getNeighbors(u)) {
+
+                int v = edge.to;
+                double newDistance = result.distances[u] + edge.weight;
+
+                // Relaxation.
+                if (newDistance < result.distances[v]) {
+                    result.distances[v] = newDistance;
+                    result.parents[v] = u;
+                    updated = true;
+                }
+            }
+        }
+
+        // Stop if no distances changed (early termination).
+        if (!updated) {
+            break;
+        }
+    }
+
+    // One additional pass to detect reachable negative cycles.
+    for (int u = 0; u < n; u++) {
+
+        if (result.distances[u] == INF) {
+            continue;
+        }
+
+        for (const Edge& edge : graph.getNeighbors(u)) {
+            if (result.distances[u] + edge.weight < result.distances[edge.to]) {
+                result.negativeCycleDetected = true;
+                return result;
+            }
+        }
+    }
+
+    return result;
+}
+
+// --------------------------------------------------
+// 3. EUCLIDEAN HEURISTIC FOR A*
 // --------------------------------------------------
 
 inline double euclideanHeuristic(
@@ -270,7 +314,7 @@ inline double euclideanHeuristic(
 }
 
 // --------------------------------------------------
-// 5. A* SEARCH ALGORITHM
+// 4. A* SEARCH ALGORITHM
 // --------------------------------------------------
 
 inline AStarResult aStar(
@@ -281,7 +325,6 @@ inline AStarResult aStar(
 
     validateVertex(graph, source);
     validateVertex(graph, target);
-    validateNonNegativeWeights(graph);
 
     int n = graph.getVertexCount();
 
@@ -294,33 +337,20 @@ inline AStarResult aStar(
         return result;
     }
 
-    std::vector<double> gScore(
-        n, std::numeric_limits<double>::infinity()
-    );
-
+    std::vector<double> gScore(n, std::numeric_limits<double>::infinity());
     std::vector<int> parents(n, -1);
 
     // Queue entries: {fScore, gScore, vertex}.
     using Node = std::tuple<double, double, int>;
-
-    std::priority_queue<
-        Node,
-        std::vector<Node>,
-        std::greater<Node>
-    > pq;
+    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> pq;
 
     gScore[source] = 0;
-
-    double initialF =
-        euclideanHeuristic(graph, source, target);
-
-    pq.push({initialF, 0, source});
+    pq.push({euclideanHeuristic(graph, source, target), 0, source});
 
     while (!pq.empty()) {
 
         auto [currentF, currentG, u] = pq.top();
         pq.pop();
-
         (void)currentF;
 
         // Count every popped queue state.
@@ -333,34 +363,24 @@ inline AStarResult aStar(
 
         // Target reached.
         if (u == target) {
-
             result.found = true;
             result.distance = gScore[target];
-
-            result.path =
-                reconstructPath(parents, source, target);
-
+            result.path = reconstructPath(parents, source, target);
             return result;
         }
 
         // Examine neighbours.
         for (const Edge& edge : graph.getNeighbors(u)) {
 
-            int v = edge.to;
+            requireNonNegative(edge);
 
-            double tentativeG =
-                gScore[u] + edge.weight;
+            int v = edge.to;
+            double tentativeG = gScore[u] + edge.weight;
 
             if (tentativeG < gScore[v]) {
-
                 parents[v] = u;
                 gScore[v] = tentativeG;
-
-                double h =
-                    euclideanHeuristic(graph, v, target);
-
-                double f = tentativeG + h;
-
+                double f = tentativeG + euclideanHeuristic(graph, v, target);
                 pq.push({f, tentativeG, v});
             }
         }
@@ -371,5 +391,22 @@ inline AStarResult aStar(
 }
 
 } // namespace ShortestPath
+
+// Class interface from the reference architecture (Section 2.2).
+class ShortestPathEngine {
+public:
+    static PathResult dijkstra(const Graph& g, int source) {
+        return ShortestPath::dijkstra(g, source);
+    }
+    static PathResult bellmanFord(const Graph& g, int source) {
+        return ShortestPath::bellmanFord(g, source);
+    }
+    static AStarResult aStar(const Graph& g, int source, int target) {
+        return ShortestPath::aStar(g, source, target);
+    }
+    static AStarResult dijkstraToTarget(const Graph& g, int source, int target) {
+        return ShortestPath::dijkstraToTarget(g, source, target);
+    }
+};
 
 #endif // SHORTEST_PATH_HPP
