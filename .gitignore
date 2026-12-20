@@ -1,0 +1,11 @@
+# Build outputs
+graph_engine
+unit_tests
+*.exe
+*.o
+
+# Temp files from tests
+unit_test_tmp_graph.txt
+
+# Python
+__pycache__/

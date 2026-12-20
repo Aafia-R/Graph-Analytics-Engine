@@ -1,4 +1,4 @@
-﻿#ifndef DAG_ANALYTICS_HPP
+#ifndef DAG_ANALYTICS_HPP
 #define DAG_ANALYTICS_HPP
 
 #include "Graph.hpp"
