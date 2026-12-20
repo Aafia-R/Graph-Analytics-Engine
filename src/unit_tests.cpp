@@ -1,6 +1,7 @@
 
 #include "../include/Graph.hpp"
 #include "../include/ShortestPath.hpp"
+#include "../include/NetworkOpt.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -154,6 +155,31 @@ void testSameSourceAndTarget() {
 }
 
 // --------------------------------------------------
+// TEST 7: EDMONDS-KARP MAX FLOW + MIN CUT
+// --------------------------------------------------
+
+void testMaxFlow() {
+    Graph isb(4, true); // 0: Faizabad, 1: G-9, 2: F-10, 3: Blue Area
+    isb.addEdge(0, 1, 1.0, 10);
+    isb.addEdge(0, 2, 1.0, 10);
+    isb.addEdge(1, 2, 1.0, 1);
+    isb.addEdge(1, 3, 1.0, 10);
+    isb.addEdge(2, 3, 1.0, 10);
+
+    auto res = NetworkOptimizer::computeEdmondsKarp(isb, 0, 3);
+    assert(res.maxFlow == 20);
+
+    long long cutSum = 0;
+    for (const auto& edge : res.minCutEdges) {
+        cutSum += edge.capacity;
+    }
+    assert(cutSum == res.maxFlow);
+    assert(res.minCutEdges.size() == 2);
+
+    std::cout << "Max flow test passed (max flow = " << res.maxFlow << ")\n";
+}
+
+// --------------------------------------------------
 // MAIN TEST RUNNER
 // --------------------------------------------------
 
@@ -164,8 +190,9 @@ int main() {
     testPathReconstruction();
     testAStar();
     testSameSourceAndTarget();
+    testMaxFlow();
 
-    std::cout << "\nAll shortest path tests passed!\n";
+    std::cout << "\nAll tests passed!\n";
 
     return 0;
 }
