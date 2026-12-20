@@ -8,7 +8,7 @@
 #include "../include/ShortestPath.hpp"
 #include "../include/NetworkOpt.hpp"
 #include "../include/DagAnalytics.hpp"
-
+using namespace std;
 Graph generateRandomGraph(int V, int E, bool directed, double maxWeight, unsigned int seed = 42) {
     Graph g(V, directed);
     std::mt19937 rng(seed);
@@ -32,14 +32,14 @@ void runMaxFlowAnalysis(const Graph& g, int source, int sink) {
         std::cout << "[Edmonds-Karp] Max Passenger Throughput ("
                   << source << " -> " << sink << "): " << res.maxFlow << "\n";
 
-        if (res.minEdges.empty()) {
+        if (res.minCutEdges.empty()) {
             std::cout << "  Bottleneck (Min-Cut) Edges: None\n";
             return;
         }
 
         long long cutSum = 0;
-        std::cout << "  Bottleneck (Min-Cut) Edges (" << res.minEdges.size() << "):\n";
-        for (const auto& edge : res.minEdges) {
+        std::cout << "  Bottleneck (Min-Cut) Edges (" << res.minCutEdges.size() << "):\n";
+        for (const auto& edge : res.minCutEdges) {
             cutSum += edge.capacity;
             std::cout << "    " << edge.u << " -> " << edge.v
                       << " (capacity: " << edge.capacity << ")\n";
@@ -65,8 +65,8 @@ int main() {
     cityNet.addEdge(3, 5, 6.0, 40);
     cityNet.addEdge(4, 5, 3.0, 55);
 
-    auto sp = ShortestPathEngine::dijkstra(cityNet, 0);
-    auto path = sp.reconstructPath(5);
+    auto sp = ShortestPath::dijkstra(cityNet, 0);
+    auto path = ShortestPath::reconstructPath(sp.parents,0,5);
     std::cout << "[Dijkstra] Shortest distance 0 -> 5: " << sp.distances[5] << " km | Path: ";
     for (std::size_t i = 0; i < path.size(); ++i) {
         std::cout << path[i] << (i + 1 < path.size() ? " -> " : "\n");
@@ -101,7 +101,7 @@ int main() {
     Graph largeGraph = generateRandomGraph(V_LARGE, E_LARGE, false, 100.0);
 
     auto t1 = std::chrono::high_resolution_clock::now();
-    auto largeSP = ShortestPathEngine::dijkstra(largeGraph, 0);
+    auto largeSP = ShortestPath::dijkstra(largeGraph, 0);
     auto t2 = std::chrono::high_resolution_clock::now();
     double dijkstraMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
     (void)largeSP;
