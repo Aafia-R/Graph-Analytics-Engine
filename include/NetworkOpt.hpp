@@ -1,7 +1,7 @@
 #ifndef NETWORK_OPT_HPP
 #define NETWORK_OPT_HPP
 
-#include "Graphs.hpp"
+#include "Graph.hpp"
 #include <vector>
 
 class DisjointSetUnion {

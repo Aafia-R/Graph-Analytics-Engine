@@ -1,236 +1,160 @@
-// #ifndef DAG_ANALYTICS_HPP
-// #define DAG_ANALYTICS_HPP
-
-// #include "Graph.hpp"
-// #include <vector>
-// #include <queue>
-// #include <stdexcept>
-// #include <algorithm>
-// #include <utility>
-// #include <cstddef>
-
-
-
-// struct SCCResult {
-//     std::vector<std::vector<int>> components;
-//     std::vector<int> componentOf;
-
-//     int count = 0;
-//     int largestSize = 0;
-//     std::vector<int> sinkComponents;
-//     std::vector<int> deadEndVertices;
-// };
-
-// class DagAnalytics {
-// public:
-
-//     // Kahn's Topological Sort
-//     static std::vector<int> topologicalSort(const Graph& g) {
-
-//         if (!g.isDirected()) {
-//             throw std::logic_error(
-//                 "Topological sort requires a directed graph."
-//             );
-//         }
-
-//         int V = g.getNumVertices();
-
-//         std::vector<int> inDegree(V, 0);
-//         std::vector<int> topoOrder;
-//         std::queue<int> q;
-
-//         // Calculate in-degree of each vertex
-//         for (int u = 0; u < V; u++) {
-//             for (const auto& edge : g.getNeighbors(u)) {
-//                 inDegree[edge.to]++;
-//             }
-//         }
-
-//         // Insert vertices with zero in-degree
-//         for (int i = 0; i < V; i++) {
-//             if (inDegree[i] == 0) {
-//                 q.push(i);
-//             }
-//         }
-
-//         // Process vertices
-//         while (!q.empty()) {
-
-//             int u = q.front();
-//             q.pop();
-
-//             topoOrder.push_back(u);
-
-//             for (const auto& edge : g.getNeighbors(u)) {
-
-//                 int v = edge.to;
-
-//                 inDegree[v]--;
-
-//                 if (inDegree[v] == 0) {
-//                     q.push(v);
-//                 }
-//             }
-//         }
-
-//         // If not all vertices are processed,
-//         // the graph contains a cycle
-//         if (static_cast<int>(topoOrder.size()) != V) {
-//             return {};
-//         }
-
-//         return topoOrder;
-//     }
-
-//     // Directed cycle detection using Kahn's algorithm
-//     static bool hasCycle(const Graph& g) {
-//         return topologicalSort(g).empty();
-//     }
-
-//     static SCCResult kosarajuSCC(const Graph& g) {
-
-//     if (!g.isDirected()) {
-//         throw std::logic_error(
-//             "Kosaraju requires a directed graph."
-//         );
-//     }
-
-//     int V = g.getNumVertices();
-
-//     std::vector<bool> visited(V, false);
-//     std::vector<int> finishOrder;
-
-//     // Phase 1: DFS and finishing order
-//     for (int start = 0; start < V; start++) {
-
-//         if (visited[start])
-//             continue;
-
-//         std::vector<std::pair<int, std::size_t>> st;
-
-//         st.push_back({start, 0});
-//         visited[start] = true;
-
-//         while (!st.empty()) {
-
-//             int u = st.back().first;
-//             std::size_t& i = st.back().second;
-
-//             const auto& neighbors = g.getNeighbors(u);
-
-//             if (i < neighbors.size()) {
-
-//                 int v = neighbors[i].to;
-//                 i++;
-
-//                 if (!visited[v]) {
-//                     visited[v] = true;
-//                     st.push_back({v, 0});
-//                 }
-
-//             } else {
-
-//                 finishOrder.push_back(u);
-//                 st.pop_back();
-//             }
-//         }
-//     }
-
-//     // Phase 2: Create transpose graph
-//     std::vector<std::vector<int>> transpose(V);
-
-//     for (int u = 0; u < V; u++) {
-
-//         for (const auto& edge : g.getNeighbors(u)) {
-
-//             int v = edge.to;
-//             transpose[v].push_back(u);
-//         }
-//     }
-
-//     // Phase 3: Second DFS
-//     std::fill(visited.begin(), visited.end(), false);
-
-//     SCCResult result;
-//     result.componentOf.assign(V, -1);
-
-//     while (!finishOrder.empty()) {
-
-//         int start = finishOrder.back();
-//         finishOrder.pop_back();
-
-//         if (visited[start])
-//             continue;
-
-//         std::vector<int> component;
-//         std::vector<int> st;
-
-//         st.push_back(start);
-//         visited[start] = true;
-
-//         while (!st.empty()) {
-
-//             int u = st.back();
-//             st.pop_back();
-
-//             component.push_back(u);
-//             result.componentOf[u] = result.count;
-
-//             for (int v : transpose[u]) {
-
-//                 if (!visited[v]) {
-//                     visited[v] = true;
-//                     st.push_back(v);
-//                 }
-//             }
-//         }
-
-//         result.largestSize = std::max(
-//             result.largestSize,
-//             static_cast<int>(component.size())
-//         );
-
-//         result.components.push_back(std::move(component));
-//         result.count++;
-//     }
-
-//     // Phase 4: Detect sink SCCs and dead-end vertices
-
-// std::vector<bool> hasOutgoing(result.count, false);
-
-// for (int u = 0; u < V; u++) {
-
-//     const auto& neighbors = g.getNeighbors(u);
-
-//     // Individual station with no outgoing roads
-//     if (neighbors.empty()) {
-//         result.deadEndVertices.push_back(u);
-//     }
-
-//     for (const auto& edge : neighbors) {
-
-//         int v = edge.to;
-
-//         int sourceSCC = result.componentOf[u];
-//         int destinationSCC = result.componentOf[v];
-
-//         // Edge connecting two different SCCs
-//         if (sourceSCC != destinationSCC) {
-//             hasOutgoing[sourceSCC] = true;
-//         }
-//     }
-// }
-
-// // Find SCCs with no outgoing connections
-// for (int i = 0; i < result.count; i++) {
-
-//     if (!hasOutgoing[i]) {
-//         result.sinkComponents.push_back(i);
-//     }
-// }
-
-//     return result;
-// }
-// };
-
-// #endif
+#ifndef GRAPH_HPP
+#define GRAPH_HPP
+
+#include <fstream>
+#include <queue>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Edge {
+    int to;
+    double weight;
+    int capacity;
+
+    Edge(int t = -1, double w = 1.0, int cap = 0)
+        : to(t), weight(w), capacity(cap) {}
+};
+
+struct Point {
+    double x;
+    double y;
+
+    Point(double px = 0.0, double py = 0.0) : x(px), y(py) {}
+};
+
+class Graph {
+private:
+    int numVertices;
+    bool directed;
+    std::vector<std::vector<Edge>> adjList;
+    std::vector<Point> coords;
+
+public:
+    explicit Graph(int vertices, bool isDirected = false)
+        : numVertices(vertices),
+          directed(isDirected),
+          adjList(vertices),
+          coords(vertices) {
+        ////reject zero or negative vertex counts right away
+        if (vertices <= 0) {
+            throw std::invalid_argument("Number of vertices must be positive.");
+        }
+    }
+
+    int getVertexCount() const {
+        ////return total number of vertices
+        return numVertices;
+    }
+
+    ////kept as an alias in case another file calls getNumVertices()
+    int getNumVertices() const {
+        return numVertices;
+    }
+
+    bool isDirected() const {
+        ////tell callers whether edges are one-way or two-way
+        return directed;
+    }
+
+    void validateVertex(int v) const {
+        ////stop out-of-range indices before array access
+        if (v < 0 || v >= numVertices) {
+            throw std::out_of_range("Vertex index out of bounds: " + std::to_string(v));
+        }
+    }
+
+    void addEdge(int from, int to, double weight, int capacity = 0) {
+        validateVertex(from);
+        validateVertex(to);
+
+        ////add forward edge
+        adjList[from].emplace_back(to, weight, capacity);
+
+        ////for undirected graphs, mirror the edge unless it is a self-loop
+        if (!directed && from != to) {
+            adjList[to].emplace_back(from, weight, capacity);
+        }
+    }
+
+    const std::vector<Edge>& getNeighbors(int vertex) const {
+        validateVertex(vertex);
+        return adjList[vertex];
+    }
+
+    void setCoordinates(int vertex, double x, double y) {
+        validateVertex(vertex);
+        coords[vertex] = Point(x, y);
+    }
+
+    Point getCoordinates(int vertex) const {
+        validateVertex(vertex);
+        return coords[vertex];
+    }
+
+    static Graph loadFromFile(const std::string& filename) {
+        std::ifstream infile(filename);
+        if (!infile.is_open()) {
+            throw std::runtime_error("Failed to open graph file: " + filename);
+        }
+
+        int V = 0;
+        int E = 0;
+        int dirFlag = 0;
+        if (!(infile >> V >> E >> dirFlag)) {
+            throw std::runtime_error("Invalid graph header in file: " + filename);
+        }
+
+        Graph g(V, dirFlag == 1);
+
+        for (int i = 0; i < E; ++i) {
+            int u = 0;
+            int v = 0;
+            int cap = 0;
+            double w = 0.0;
+            if (!(infile >> u >> v >> w >> cap)) {
+                throw std::runtime_error("Malformed edge at line " + std::to_string(i + 2));
+            }
+            g.addEdge(u, v, w, cap);
+        }
+
+        return g;
+    }
+
+    std::pair<std::vector<int>, bool> bfsAndBipartiteCheck(int startNode) const {
+        validateVertex(startNode);
+
+        ////-1 means not visited yet
+        std::vector<int> dist(numVertices, -1);
+        std::vector<int> color(numVertices, -1);
+        bool isBipartite = true;
+
+        std::queue<int> q;
+        dist[startNode] = 0;
+        color[startNode] = 0;
+        q.push(startNode);
+
+        while (!q.empty()) {
+            int u = q.front();
+            q.pop();
+
+            for (const auto& edge : adjList[u]) {
+                int v = edge.to;
+                if (dist[v] == -1) {
+                    ////first time seeing v: record hop count and opposite color
+                    dist[v] = dist[u] + 1;
+                    color[v] = 1 - color[u];
+                    q.push(v);
+                } else if (color[v] == color[u]) {
+                    ////same color on both ends means an odd cycle exists
+                    isBipartite = false;
+                }
+            }
+        }
+
+        return {dist, isBipartite};
+    }
+};
+
+#endif // GRAPH_HPP
